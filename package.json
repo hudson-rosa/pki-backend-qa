@@ -1,0 +1,23 @@
+{
+  "name": "pki-backend-qa",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "directories": {
+    "test": "tests"
+  },
+  "scripts": {
+    "fixtures": "bash ./fixtures/generate-pki.sh",
+    "mock:ocsp": "node mocks/ocsp-responder.js",
+    "mock:mtls": "node mocks/mtls-server.js",
+    "test:unit": "node --test tests/unit/*.test.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12"
+  }
+}
