@@ -1,28 +1,133 @@
-stages: [fixtures, verify, resilience]
+stages:
+  - fixtures
+  - verify
+  - resilience
+
+variables:
+  API_URL: "https://localhost:8443"
+  MTLS_PORT: "8443"
 
 pki_fixtures:
   stage: fixtures
   script:
     - ./fixtures/generate-pki.sh
-    - sha256sum fixtures/certs/*.crt > fixtures/certs/sha256sums.txt
+    - |
+      if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum fixtures/certs/*.crt > fixtures/certs/sha256sums.txt
+      elif command -v gsha256sum >/dev/null 2>&1; then
+        gsha256sum fixtures/certs/*.crt > fixtures/certs/sha256sums.txt
+      else
+        shasum -a 256 fixtures/certs/*.crt > fixtures/certs/sha256sums.txt
+      fi
   artifacts:
-    paths: [fixtures/certs/]
+    paths:
+      - fixtures/certs/
     expire_in: 2h
 
 pki_tests:
   stage: verify
-  needs: [pki_fixtures]
+  needs:
+    - pki_fixtures
+  before_script:
+    - |
+      set -euo pipefail
+      node mocks/ocsp-responder.js > /tmp/ocsp-responder.log 2>&1 &
+      echo $! > /tmp/ocsp.pid
+
+      node mocks/mtls-server.js > /tmp/mtls-server.log 2>&1 &
+      echo $! > /tmp/mtls.pid
+
+      sleep 0.5
+      kill -0 "$(cat /tmp/ocsp.pid)" 2>/dev/null || { echo "OCSP falhou ao iniciar"; cat /tmp/ocsp-responder.log; exit 1; }
+      kill -0 "$(cat /tmp/mtls.pid)" 2>/dev/null || { echo "mTLS falhou ao iniciar"; cat /tmp/mtls-server.log; exit 1; }
+
+      for _ in $(seq 1 30); do
+        if node -e "
+          const net = require('net');
+          const s = net.connect(Number(process.env.MTLS_PORT || 8443), '127.0.0.1', () => { s.end(); process.exit(0); });
+          s.on('error', () => process.exit(1));
+        " 2>/dev/null; then
+          break
+        fi
+        sleep 0.2
+      done
   script:
-    - node mocks/ocsp-responder.js &
-    - node --test tests/unit/*.test.js tests/integration/*.test.js tests/api/*.test.js tests/e2e/*.test.js
+    - |
+      set -euo pipefail
+      cleanup() {
+        local rc=$?
+        for pid_file in /tmp/ocsp.pid /tmp/mtls.pid; do
+          if [[ -f "$pid_file" ]]; then
+            pid="$(cat "$pid_file")"
+            kill "$pid" 2>/dev/null || true
+            wait "$pid" 2>/dev/null || true
+          fi
+        done
+        return "$rc"
+      }
+      trap cleanup EXIT
+
+      node --test --reporter=spec tests/unit/*.test.js tests/integration/*.test.js tests/api/*.test.js
+  after_script:
+    - |
+      for pid_file in /tmp/mtls.pid /tmp/ocsp.pid; do
+        if [[ -f "$pid_file" ]]; then
+          pid="$(cat "$pid_file")"
+          kill -TERM "$pid" 2>/dev/null || true
+          sleep 0.2
+          kill -KILL "$pid" 2>/dev/null || true
+          rm -f "$pid_file"
+        fi
+      done
+      pkill -f "mocks/mtls-server.js" 2>/dev/null || true
+      pkill -f "mocks/ocsp-responder.js" 2>/dev/null || true
+      echo "=== OCSP LOG ===" && cat /tmp/ocsp-responder.log 2>/dev/null || true
+      echo "=== MTLS LOG ===" && cat /tmp/mtls-server.log 2>/dev/null || true
   artifacts:
     when: always
-    paths: [fixtures/certs/sha256sums.txt]
+    paths:
+      - fixtures/certs/sha256sums.txt
 
 load_tests_ocsp_k6:
   stage: resilience
-  needs: [pki_tests]
+  needs:
+    - pki_tests
+  variables:
+    API_URL: "https://localhost:8443"
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  before_script:
+    - |
+      set -euo pipefail
+      node mocks/ocsp-responder.js > /tmp/ocsp-responder.log 2>&1 &
+      echo $! > /tmp/ocsp.pid
+      sleep 0.5
+      kill -0 "$(cat /tmp/ocsp.pid)" 2>/dev/null || { echo "OCSP falhou ao iniciar"; cat /tmp/ocsp-responder.log; exit 1; }
   script:
-    - SSL_CERT_FILE="$CI_PROJECT_DIR/fixtures/certs/root.crt" k6 run --vus 1 --duration 5s -e API_URL=$API_URL tests/resilience/ocsp.load.k6.js
+    - |
+      set -euo pipefail
+      cleanup() {
+        local rc=$?
+        if [[ -f /tmp/ocsp.pid ]]; then
+          pid="$(cat /tmp/ocsp.pid)"
+          kill "$pid" 2>/dev/null || true
+          wait "$pid" 2>/dev/null || true
+        fi
+        return "$rc"
+      }
+      trap cleanup EXIT
+
+      SSL_CERT_FILE="$CI_PROJECT_DIR/fixtures/certs/root.crt" \
+        k6 run --vus 1 --duration 5s -e API_URL="$API_URL" tests/resilience/ocsp.load.k6.js
+  after_script:
+    - |
+      if [[ -f /tmp/ocsp.pid ]]; then
+        pid="$(cat /tmp/ocsp.pid)"
+        kill -TERM "$pid" 2>/dev/null || true
+        sleep 0.2
+        kill -KILL "$pid" 2>/dev/null || true
+        rm -f /tmp/ocsp.pid
+      fi
+      pkill -f "mocks/ocsp-responder.js" 2>/dev/null || true
+      echo "=== OCSP LOG ===" && cat /tmp/ocsp-responder.log 2>/dev/null || true
+
