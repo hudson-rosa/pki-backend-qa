@@ -55,8 +55,16 @@
     │   ├── mtls-server.js
     │   └── ocsp-responder.js
     ├── tests/
-    │   └── unit/
-    │       └── x509-parser.test.js
+    │   ├── unit/
+    │   │   └── x509-parser.test.js
+    │   ├── integration/
+    │   │   └── revocation.test.js
+    │   ├── api/
+    │   │   └── mtls-rest.test.js
+    │   ├── e2e/
+    │   │   └── pki-trust-flow.e2e.test.js
+    │   └── resilience/
+    │       └── TBD
     ├── package.json
     └── README.md
 ```
@@ -117,4 +125,7 @@ Open two separate terminals and start both mocks before running network-dependen
 | Script | Layer / Purpose | Command |
 | :--- | :--- | :--- |
 | `test:unit` | X.509/crypto parsing and pure unit logic (no mocks required) | `npm run test:unit` |
-
+| `test:integration` | Protocol & revocation-policy integration (OCSP `revoked`, `timeout`/hard-fail) | `npm run test:integration` |
+| `test:api` | REST API contracts, mTLS handshake enforcement, and EKU checks | `npm run test:api` |
+| `test:e2e` | Full end-to-end trust journey (session, EKU, and OCSP state transitions) | `npm run test:e2e` |
+| `test:all` | Runs `unit`, `api`, `integration`, and `e2e` suites together | `npm run test:all` |
