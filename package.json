@@ -17,7 +17,7 @@
     "test:all": "node --test tests/unit/*.test.js tests/api/*.test.js tests/integration/*.test.js tests/e2e/*.test.js",
     "test:load:insecure": "SKIP_TLS_VERIFY=true API_URL=https://localhost:8443 k6 run tests/resilience/ocsp.load.k6.js",
     "test:load:smoke": "k6 run --vus 1 --duration 2s tests/resilience/ocsp.load.k6.js",
-    "test:load:full": "API_URL=https://localhost:8443 SSL_CERT_FILE=\"$PWD/fixtures/certs/root.crt\" k6 run tests/resilience/ocsp.load.k6.js",
+    "test:load:full": "API_URL=https://localhost:8443 SSL_CERT_FILE=\"$PWD/fixtures/certs/root.crt\" k6 run tests/resilience/ocsp.load.k6.js"
   },
   "keywords": [],
   "author": "",
