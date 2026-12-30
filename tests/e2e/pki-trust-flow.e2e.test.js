@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import https from 'node:https';
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+await sleep(2000); // Give the OCSP mock a moment to reset before the next test
 
 const API_BASE = process.env.API_URL ?? 'https://localhost:8443';
 const OCSP_ADMIN_URL = process.env.OCSP_ADMIN_URL ?? 'http://localhost:8899/__admin/mode';
@@ -80,14 +82,14 @@ test('E2E: establishes mTLS session and validates certificate status across OCSP
   t.after(async () => {
     await setOcspMode('good');
   });
-
+  
   // 1. Session establishment with valid clientAuth chain
   const sessionRes = await requestJson('/v1/identity/session', {
     clientCreds: certs.valid,
   });
   assert.equal(sessionRes.status, 200);
   assert.equal(sessionRes.json?.status, 'ok');
-
+  
   // 2. OCSP good -> certificate allowed
   await setOcspMode('good');
   const goodRes = await requestJson('/v1/certs/validate', {

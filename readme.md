@@ -130,3 +130,23 @@ Open two separate terminals and start both mocks before running network-dependen
 | `test:e2e` | Full end-to-end trust journey (session, EKU, and OCSP state transitions) | `npm run test:e2e` |
 | `test:all` | Runs `unit`, `api`, `integration`, and `e2e` suites together | `npm run test:all` |
 | `test:load:smoke` | Runs `resilience` suite for the Performance Testing | `npm run test:load:smoke` |
+
+
+# To Resolve Certificate Conflicts
+
+## 1. Remove eventuais flags de imutabilidade no macOS
+```bash
+    sudo chflags -R nouchg fixtures/certs
+```
+
+## 2. Devolve a posse dos arquivos para o seu usuário
+```bash
+    sudo chown -R "$(id -un):$(id -gn)" fixtures/certs
+```
+
+## 3. Libera escrita e remove os arquivos antigos
+```bash
+    chmod -R u+w fixtures/certs
+    rm -rf fixtures/certs/*
+```
+

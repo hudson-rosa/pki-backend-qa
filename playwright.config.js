@@ -14,11 +14,11 @@ import { defineConfig, devices } from '@playwright/test';
  */
 export default defineConfig({
   /* Keep Node's native test runner specs out of Playwright discovery */
-  testIgnore: ['**/*.e2e.test.js', '**/*.test.js'],
+  // testIgnore: ['**/*.e2e.test.js', '**/*.test.js'],
   /* Match only Playwright specs if you mix runners under tests/e2e */
-  testMatch: ['**/*.spec.js', '**/*.pw.spec.js'],
+  // testMatch: ['**/*.spec.js', '**/*.pw.spec.js'],
 
-  // testDir: './tests/e2e',
+  testDir: './tests/e2e',
   /* Run tests in files in parallel */
   fullyParallel: true,
   /* Fail the build on CI if you accidentally left test.only in the source code. */
