@@ -3,13 +3,18 @@ stages:
   - verify
   - resilience
 
+default:
+  image: node:22.19.0
+
 variables:
   API_URL: "https://localhost:8443"
   MTLS_PORT: "8443"
+  OCSP_ADMIN_URL: "http://localhost:8899/__admin/mode"
 
 pki_fixtures:
   stage: fixtures
   script:
+    - chmod +x fixtures/generate-pki.sh
     - ./fixtures/generate-pki.sh
     - |
       if command -v sha256sum >/dev/null 2>&1; then
@@ -31,32 +36,48 @@ pki_tests:
   before_script:
     - |
       set -euo pipefail
+
+      echo "==> Starting OCSP responder mock..."
       node mocks/ocsp-responder.js > /tmp/ocsp-responder.log 2>&1 &
       echo $! > /tmp/ocsp.pid
 
+      echo "==> Starting mTLS server mock..."
       node mocks/mtls-server.js > /tmp/mtls-server.log 2>&1 &
       echo $! > /tmp/mtls.pid
 
       sleep 0.5
-      kill -0 "$(cat /tmp/ocsp.pid)" 2>/dev/null || { echo "OCSP falhou ao iniciar"; cat /tmp/ocsp-responder.log; exit 1; }
-      kill -0 "$(cat /tmp/mtls.pid)" 2>/dev/null || { echo "mTLS falhou ao iniciar"; cat /tmp/mtls-server.log; exit 1; }
+      kill -0 "$(cat /tmp/ocsp.pid)" 2>/dev/null || { echo "Error: OCSP responder failed to start"; cat /tmp/ocsp-responder.log; exit 1; }
+      kill -0 "$(cat /tmp/mtls.pid)" 2>/dev/null || { echo "Error: mTLS server failed to start"; cat /tmp/mtls-server.log; exit 1; }
 
+      echo "==> Waiting for mTLS server on port ${MTLS_PORT}..."
+      ready=0
       for _ in $(seq 1 30); do
         if node -e "
           const net = require('net');
-          const s = net.connect(Number(process.env.MTLS_PORT || 8443), '127.0.0.1', () => { s.end(); process.exit(0); });
+          const s = net.connect(Number(process.env.MTLS_PORT || 8443), '127.0.0.1', () => {
+            s.end();
+            process.exit(0);
+          });
           s.on('error', () => process.exit(1));
         " 2>/dev/null; then
+          ready=1
           break
         fi
         sleep 0.2
       done
+
+      if [[ "$ready" -ne 1 ]]; then
+        echo "Error: mTLS server did not respond on port ${MTLS_PORT}" >&2
+        cat /tmp/mtls-server.log 2>/dev/null || true
+        exit 1
+      fi
   script:
     - |
       set -euo pipefail
+
       cleanup() {
         local rc=$?
-        for pid_file in /tmp/ocsp.pid /tmp/mtls.pid; do
+        for pid_file in /tmp/mtls.pid /tmp/ocsp.pid; do
           if [[ -f "$pid_file" ]]; then
             pid="$(cat "$pid_file")"
             kill "$pid" 2>/dev/null || true
@@ -67,7 +88,12 @@ pki_tests:
       }
       trap cleanup EXIT
 
-      node --test --reporter=spec tests/unit/*.test.js tests/integration/*.test.js tests/api/*.test.js
+      echo "==> Running Node.js test suite..."
+      node --test --reporter=spec \
+        tests/unit/*.test.js \
+        tests/integration/*.test.js \
+        tests/api/*.test.js \
+        tests/e2e/*.test.js
   after_script:
     - |
       for pid_file in /tmp/mtls.pid /tmp/ocsp.pid; do
@@ -81,8 +107,11 @@ pki_tests:
       done
       pkill -f "mocks/mtls-server.js" 2>/dev/null || true
       pkill -f "mocks/ocsp-responder.js" 2>/dev/null || true
-      echo "=== OCSP LOG ===" && cat /tmp/ocsp-responder.log 2>/dev/null || true
-      echo "=== MTLS LOG ===" && cat /tmp/mtls-server.log 2>/dev/null || true
+
+      echo "=== OCSP RESPONDER LOG ==="
+      cat /tmp/ocsp-responder.log 2>/dev/null || true
+      echo "=== MTLS SERVER LOG ==="
+      cat /tmp/mtls-server.log 2>/dev/null || true
   artifacts:
     when: always
     paths:
@@ -99,13 +128,17 @@ load_tests_ocsp_k6:
   before_script:
     - |
       set -euo pipefail
+
+      echo "==> Starting OCSP responder mock for k6 load test..."
       node mocks/ocsp-responder.js > /tmp/ocsp-responder.log 2>&1 &
       echo $! > /tmp/ocsp.pid
+
       sleep 0.5
-      kill -0 "$(cat /tmp/ocsp.pid)" 2>/dev/null || { echo "OCSP falhou ao iniciar"; cat /tmp/ocsp-responder.log; exit 1; }
+      kill -0 "$(cat /tmp/ocsp.pid)" 2>/dev/null || { echo "Error: OCSP responder failed to start"; cat /tmp/ocsp-responder.log; exit 1; }
   script:
     - |
       set -euo pipefail
+
       cleanup() {
         local rc=$?
         if [[ -f /tmp/ocsp.pid ]]; then
@@ -117,6 +150,7 @@ load_tests_ocsp_k6:
       }
       trap cleanup EXIT
 
+      echo "==> Running k6 OCSP smoke test..."
       SSL_CERT_FILE="$CI_PROJECT_DIR/fixtures/certs/root.crt" \
         k6 run --vus 1 --duration 5s -e API_URL="$API_URL" tests/resilience/ocsp.load.k6.js
   after_script:
@@ -129,5 +163,8 @@ load_tests_ocsp_k6:
         rm -f /tmp/ocsp.pid
       fi
       pkill -f "mocks/ocsp-responder.js" 2>/dev/null || true
-      echo "=== OCSP LOG ===" && cat /tmp/ocsp-responder.log 2>/dev/null || true
+
+      echo "=== OCSP RESPONDER LOG ==="
+      cat /tmp/ocsp-responder.log 2>/dev/null || true
+
 
