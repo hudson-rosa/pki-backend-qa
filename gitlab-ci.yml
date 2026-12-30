@@ -20,7 +20,7 @@ pki_tests:
     paths: [fixtures/certs/sha256sums.txt]
 
 load_tests_ocsp_k6:
-  stage: resilience-load
+  stage: resilience
   needs: [pki_tests]
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
