@@ -14,7 +14,10 @@
     "test:integration": "node --test tests/integration/*.test.js",
     "test:api": "node --test tests/api/*.test.js",
     "test:e2e": "node --test tests/e2e/*.test.js",
-    "test:all": "node --test tests/unit/*.test.js tests/api/*.test.js tests/integration/*.test.js tests/e2e/*.test.js"
+    "test:all": "node --test tests/unit/*.test.js tests/api/*.test.js tests/integration/*.test.js tests/e2e/*.test.js",
+    "test:load": "k6 run -e API_URL=https://localhost:8443 tests/resilience/*.k6.js",
+    "test:load:full": "API_URL=https://localhost:8443 SSL_CERT_FILE=\"$PWD/fixtures/certs/root.crt\" k6 run tests/resilience/ocsp.load.k6.js",
+    "test:load:smoke": "k6 run --vus 1 --duration 2s tests/resilience/ocsp.load.k6.js"
   },
   "keywords": [],
   "author": "",

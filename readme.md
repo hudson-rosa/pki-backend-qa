@@ -64,7 +64,7 @@
     │   ├── e2e/
     │   │   └── pki-trust-flow.e2e.test.js
     │   └── resilience/
-    │       └── TBD
+    │       └── ocsp.load.k6.js
     ├── package.json
     └── README.md
 ```
@@ -129,3 +129,4 @@ Open two separate terminals and start both mocks before running network-dependen
 | `test:api` | REST API contracts, mTLS handshake enforcement, and EKU checks | `npm run test:api` |
 | `test:e2e` | Full end-to-end trust journey (session, EKU, and OCSP state transitions) | `npm run test:e2e` |
 | `test:all` | Runs `unit`, `api`, `integration`, and `e2e` suites together | `npm run test:all` |
+| `test:load:smoke` | Runs `resilience` suite for the Performance Testing | `npm run test:load:smoke` |
