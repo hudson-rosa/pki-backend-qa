@@ -4,9 +4,10 @@ import { check, sleep } from "k6";
 const API_URL = __ENV.API_URL || "https://localhost:8443";
 
 export const options = {
+  insecureSkipTLSVerify: __ENV.SKIP_TLS_VERIFY === "true",
+  
   tlsAuth: [
     {
-      domains: ["localhost"],
       cert: open("../../fixtures/certs/client-valid-chain.pem"),
       key: open("../../fixtures/certs/client-valid.key"),
     },

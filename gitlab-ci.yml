@@ -1,0 +1,28 @@
+stages: [fixtures, verify, resilience]
+
+pki_fixtures:
+  stage: fixtures
+  script:
+    - ./fixtures/generate-pki.sh
+    - sha256sum fixtures/certs/*.crt > fixtures/certs/sha256sums.txt
+  artifacts:
+    paths: [fixtures/certs/]
+    expire_in: 2h
+
+pki_tests:
+  stage: verify
+  needs: [pki_fixtures]
+  script:
+    - node mocks/ocsp-responder.js &
+    - node --test tests/unit/*.test.js tests/integration/*.test.js tests/api/*.test.js tests/e2e/*.test.js
+  artifacts:
+    when: always
+    paths: [fixtures/certs/sha256sums.txt]
+
+load_tests_ocsp_k6:
+  stage: resilience-load
+  needs: [pki_tests]
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  script:
+    - SSL_CERT_FILE="$CI_PROJECT_DIR/fixtures/certs/root.crt" k6 run --vus 1 --duration 5s -e API_URL=$API_URL tests/resilience/ocsp.load.k6.js

@@ -115,7 +115,7 @@ Open two separate terminals and start both mocks before running network-dependen
     npm run mock:ocsp
 ```
 
-**Terminal 2 — mTLS Gateway Mock (port 8443):**
+**Terminal 2 — mTLS Gateway Mock (port `8443`):**
 ```bash
     npm run mock:mtls
 ```
